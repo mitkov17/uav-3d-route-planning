@@ -1,4 +1,25 @@
-# UAV 3D Route Detailing — Experiment Results
+# 3D UAV Detailed Route Planning Experimental Prototype
+
+Research prototype for detailed 3D UAV route generation in communication-denied environments.
+
+## Description
+
+This prototype implements detailed geometric route generation for UAV mission execution based on a predefined high-level connectivity-aware route.
+
+**Implemented functionality:**
+- 3D A* path planning
+- 3D RRT* path planning
+- segment-by-segment detailed route generation
+- runtime measurement
+- trajectory visualization
+
+**Input:**
+- predefined high-level route with reconnection points
+
+**Output:**
+- detailed executable 3D UAV trajectories
+- per-segment runtime statistics
+- visualization results
 
 ## Structure
 
@@ -10,7 +31,7 @@ myresults/
 ├── make_plots.py          ← generates PNG comparison charts
 ├── astar_3d.py            ← 3D A* algorithm
 ├── rrt_star.py            ← RRT* algorithm
-├── test/                  ← input data (provided by supervisor)
+├── test/                  ← input data (provided separately by user)
 │   ├── map/
 │   │   ├── dangerous_environment.json
 │   │   └── wifi_connection_map.json
@@ -46,6 +67,9 @@ python make_plots.py
 > If `results/` already contains JSON files, Step 1 can be skipped —
 > run `make_plots.py` directly to regenerate the charts.
 
+> **Note:** Input data (`test/` folder) must be placed in the project root manually.
+> The folder is not included in the repository.
+
 ## Parameters
 
 | Parameter | A* | RRT* |
@@ -79,3 +103,13 @@ All segments succeeded (100%) for both algorithms across all versions.
   is set exactly to the RP/S/G coordinates from the source files.
 - **RRT* is stochastic**: runtime may vary between runs (~35–65 s per version).
   3D A* is deterministic — results are always identical.
+
+## Author
+
+**Maksym Mitkov**
+
+Contribution: Implementation of detailed 3D routing algorithms, experimental evaluation, and visualization.
+
+## Research Context
+
+Developed as part of collaborative research on connectivity-aware UAV path planning in communication-denied environments.
