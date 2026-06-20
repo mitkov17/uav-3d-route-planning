@@ -17,7 +17,11 @@ import rrt_star as rrt_module
 
 warnings.filterwarnings('ignore')
 
-BASE     = os.path.join(HERE, 'test')
+if len(sys.argv) > 1:
+    BASE = sys.argv[1]
+else:
+    BASE = os.path.join(HERE, 'test')
+
 MAPDIR   = os.path.join(BASE, 'map')
 OUT      = os.path.join(HERE, 'results')
 VERSIONS = ['v1', 'v3', 'v4', 'v5']
@@ -102,6 +106,78 @@ def run_rrt(s, g, obs, max_iter=2500, seed=42):
     return path, time.perf_counter()-t0
 
 
+# ── Post-validation and fix ───────────────────────────────────────────
+
+def _is_free(pt, occ):
+    x,y,z = int(round(pt[0])), int(round(pt[1])), int(round(pt[2]))
+    SX,SY,SZ = occ.shape
+    if not (0<=x<SX and 0<=y<SY and 0<=z<SZ): return False
+    return bool(occ[x,y,z])
+
+def _seg_free(p0, p1, occ):
+    p0=np.array(p0,dtype=float); p1=np.array(p1,dtype=float)
+    dist=np.linalg.norm(p1-p0)
+    if dist==0: return True
+    for t in np.linspace(0,1,max(int(dist*4)+1,5)):
+        p=p0+t*(p1-p0)
+        if not _is_free(p, occ): return False
+    return True
+
+def _snap_free(pt, occ, radius=8):
+    x0,y0,z0=int(round(pt[0])),int(round(pt[1])),int(round(pt[2]))
+    SX,SY,SZ=occ.shape
+    if 0<=x0<SX and 0<=y0<SY and 0<=z0<SZ and occ[x0,y0,z0]:
+        return [float(x0),float(y0),float(z0)]
+    for r in range(1,radius+1):
+        best,bd=None,1e9
+        for dx in range(-r,r+1):
+            for dy in range(-r,r+1):
+                for dz in range(-r,r+1):
+                    x,y,z=x0+dx,y0+dy,z0+dz
+                    if 0<=x<SX and 0<=y<SY and 0<=z<SZ and occ[x,y,z]:
+                        d=dx*dx+dy*dy+dz*dz
+                        if d<bd: bd=d; best=[float(x),float(y),float(z)]
+        if best: return best
+    return pt
+
+def _find_bypass(p0, p1, occ, radius=10):
+    """Find a bypass waypoint when segment p0->p1 is blocked."""
+    cx = (p0[0]+p1[0])/2; cy = (p0[1]+p1[1])/2; cz = (p0[2]+p1[2])/2
+    best, bd = None, 1e9
+    for dx in range(-radius,radius+1):
+        for dy in range(-radius,radius+1):
+            for dz in range(-3,4):
+                wp = [cx+dx, cy+dy, cz+dz]
+                if _is_free(wp, occ) and _seg_free(p0,wp,occ) and _seg_free(wp,p1,occ):
+                    d = (np.linalg.norm(np.array(wp)-np.array(p0)) +
+                         np.linalg.norm(np.array(p1)-np.array(wp)))
+                    if d < bd: bd=d; best=wp
+    return best
+
+def _validate_and_fix_path(pts, occ):
+    """
+    1. Snap any blocked waypoints to nearest free cell.
+    2. Insert bypass waypoints for any segment that crosses an obstacle.
+    Returns fixed path.
+    """
+    # Step 1: snap blocked points
+    fixed = []
+    for pt in pts:
+        if not _is_free(pt, occ):
+            pt = _snap_free(pt, occ)
+        fixed.append(pt)
+
+    # Step 2: fix blocked segments
+    result = [fixed[0]]
+    for i in range(len(fixed)-1):
+        p0=fixed[i]; p1=fixed[i+1]
+        if not _seg_free(p0, p1, occ):
+            bypass = _find_bypass(p0, p1, occ)
+            if bypass:
+                result.append([round(bypass[0],1),round(bypass[1],1),round(bypass[2],1)])
+        result.append(p1)
+    return result
+
 # ── Route builder ────────────────────────────────────────────────────
 
 def build_route(version, algo, route_data, env, rp, obs, occ):
@@ -133,8 +209,9 @@ def build_route(version, algo, route_data, env, rp, obs, occ):
 
                 if path is not None and len(path)>=2:
                     raw = path.tolist()
-                    raw[0]=list(from_raw); raw[-1]=list(to_raw)
+                    raw[0]=list(fi); raw[-1]=list(ti)
                     pts=[[round(p[0],1),round(p[1],1),round(p[2],1)] for p in raw]
+                    pts=_validate_and_fix_path(pts, occ)
                     success=True
             except Exception as e:
                 print(f"ERROR:{e}", end='  ')
